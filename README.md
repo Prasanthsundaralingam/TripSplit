@@ -2,6 +2,9 @@
 
 Built for the **GDG IIT Patna × Hack2Skill PromptWars Hackathon**.
 
+- **Live Deployed App:** https://trip-split-psi-eight.vercel.app
+- **GitHub Repository:** https://github.com/Prasanthsundaralingam/TripSplit
+
 **TripSplit** is a real-time, multi-user collaborative group trip planner and deterministic expense settlement web application. Friends can plan multi-stop journeys with per-leg travel modes, join mid-trip or leave early without unfair charges, track shared and up-front fixed expenses in exact integer-paise arithmetic, and settle debts in the provably minimum number of transactions.
 
 ---
