@@ -1,0 +1,154 @@
+import type { NextRequest } from 'next/server';
+
+export interface StopGuide {
+  stop: string;
+  source: 'gemini' | 'curated';
+  placesToVisit: string[];
+  localFood: string[];
+  travelTip: string;
+}
+
+const CURATED_GUIDES: Record<string, Omit<StopGuide, 'stop' | 'source'>> = {
+  delhi: {
+    placesToVisit: ['India Gate & Kartavya Path', 'Humayun’s Tomb', 'Qutub Minar & Hauz Khas Village'],
+    localFood: ['Chandni Chowk Chole Bhature & Parathas', 'Butter Chicken & Kebabs', 'Daulat ki Chaat'],
+    travelTip: 'Use Delhi Metro Airport/Yellow Line to beat road traffic before catching morning trains.',
+  },
+  'new delhi': {
+    placesToVisit: ['India Gate & Kartavya Path', 'Humayun’s Tomb', 'Connaught Place & Agrasen ki Baoli'],
+    localFood: ['Chole Bhature', 'Aloo Tikki Chaat', 'Kulfi Falooda'],
+    travelTip: 'Arrive at New Delhi Railway Station 30 minutes early; platform entry differs between Ajmeri Gate and Paharganj sides.',
+  },
+  jaipur: {
+    placesToVisit: ['Amer Fort & Nahargarh Sunset Point', 'Hawa Mahal & City Palace', 'Jantar Mantar & Johari Bazaar'],
+    localFood: ['Dal Baati Churma', 'Pyaaz Kachori & Ghewar', 'Laal Maas / Ker Sangri'],
+    travelTip: 'Start Amer Fort by 8:00 AM to avoid heat and tour-bus queues; club Jaigarh & Nahargarh on the return.',
+  },
+  ajmer: {
+    placesToVisit: ['Ajmer Sharif Dargah', 'Ana Sagar Lake Promenade', 'Adhai Din Ka Jhonpra & Taragarh View'],
+    localFood: ['Kadhi Kachori at Naya Bazaar', 'Sohan Halwa', 'Mawa Mithai'],
+    travelTip: 'Ajmer to Pushkar ghat road (Snake Mountain pass) takes ~30 minutes by cab with scenic valley views.',
+  },
+  pushkar: {
+    placesToVisit: ['Pushkar Lake & 52 Ghats at Sunset', 'Brahma Temple', 'Savitri Mata Hilltop Ropeway'],
+    localFood: ['Malpua & Rabri', 'Wood-fired Cafe Falafel & Israeli Platters', 'Rose Lassi'],
+    travelTip: 'Two-wheelers/scooters are great around Pushkar outskirts, while the main bazaar lanes are easiest on foot.',
+  },
+  udaipur: {
+    placesToVisit: ['City Palace & Lake Pichola Boat Ride', 'Jagmandir & Gangaur Ghat', 'Sajjangarh Monsoon Palace'],
+    localFood: ['Rajasthani Thali overlooking Lake Pichola', 'Mirchi Vada & Dabeli', 'Mewari Gatte ki Sabzi'],
+    travelTip: 'Old City bridges restrict four-wheelers during evening hours — stay near Lal Ghat/Gangaur Ghat to walk everywhere.',
+  },
+  goa: {
+    placesToVisit: ['Fontainhas Latin Quarter', 'Chapora Fort & Vagator Cliffs', 'Palolem & Cabo de Rama'],
+    localFood: ['Goan Fish Curry Rice', 'Poi Bread & Cafreal', 'Bebinca'],
+    travelTip: 'Rent licensed yellow-on-black-plate scooters or cabs and agree on return fuel levels up front.',
+  },
+  manali: {
+    placesToVisit: ['Old Manali & Hadimba Temple', 'Solang Valley & Atal Tunnel', 'Jogini Waterfall Trek'],
+    localFood: ['Himachali Siddu with Ghee', 'River Trout Fry', 'Hot Thukpa & Momos'],
+    travelTip: 'Keep warm layers accessible on overnight Volvo buses and start Rohtang/Atal Tunnel drives before 7:30 AM.',
+  },
+};
+
+const guideCache = new Map<string, { expiresAt: number; guide: StopGuide }>();
+
+function buildFallbackGuide(stop: string): StopGuide {
+  const key = stop.trim().toLowerCase();
+  const match =
+    CURATED_GUIDES[key] ??
+    Object.entries(CURATED_GUIDES).find(([k]) => key.includes(k))?.[1];
+
+  if (match) {
+    return { stop, source: 'curated', ...match };
+  }
+
+  return {
+    stop,
+    source: 'curated',
+    placesToVisit: [
+      `${stop} Old Town & Heritage Landmarks`,
+      `Popular Sunrise / Sunset Viewpoint in ${stop}`,
+      `Local Craft & Evening Market Walk`,
+    ],
+    localFood: [
+      `Regional Thali & Street Chaat Specialties`,
+      `Traditional Breakfast Spot Loved by Locals`,
+      `Signature Local Sweet & Tea Stall`,
+    ],
+    travelTip: `Pre-book intercity transport from ${stop} and share live arrival times in your TripSplit route notes.`,
+  };
+}
+
+export async function GET(request: NextRequest) {
+  const stop = (request.nextUrl.searchParams.get('stop') ?? '').trim().slice(0, 80);
+  if (!stop) {
+    return Response.json({ error: 'Missing stop parameter' }, { status: 400 });
+  }
+
+  const cacheKey = stop.toLowerCase();
+  const cached = guideCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return Response.json({ guide: cached.guide });
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    const fallback = buildFallbackGuide(stop);
+    guideCache.set(cacheKey, { expiresAt: Date.now() + 3_600_000, guide: fallback });
+    return Response.json({ guide: fallback });
+  }
+
+  try {
+    const prompt = `Give a concise group-trip travel guide for "${stop}". Respond ONLY as strict JSON with keys: "placesToVisit" (array of 3 short strings), "localFood" (array of 3 short strings), and "travelTip" (1 practical sentence). Never include prices or money calculations.`;
+
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.4,
+          },
+        }),
+        signal: AbortSignal.timeout(6000),
+      },
+    );
+
+    if (!res.ok) {
+      const fallback = buildFallbackGuide(stop);
+      return Response.json({ guide: fallback });
+    }
+
+    const payload = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    const parsed = JSON.parse(rawText) as Partial<StopGuide>;
+
+    if (
+      Array.isArray(parsed.placesToVisit) &&
+      Array.isArray(parsed.localFood) &&
+      typeof parsed.travelTip === 'string'
+    ) {
+      const guide: StopGuide = {
+        stop,
+        source: 'gemini',
+        placesToVisit: parsed.placesToVisit.slice(0, 3).map(String),
+        localFood: parsed.localFood.slice(0, 3).map(String),
+        travelTip: String(parsed.travelTip),
+      };
+      guideCache.set(cacheKey, { expiresAt: Date.now() + 86_400_000, guide });
+      return Response.json({ guide });
+    }
+  } catch {
+    // Graceful fallback per PS §7
+  }
+
+  const fallback = buildFallbackGuide(stop);
+  guideCache.set(cacheKey, { expiresAt: Date.now() + 3_600_000, guide: fallback });
+  return Response.json({ guide: fallback });
+}
