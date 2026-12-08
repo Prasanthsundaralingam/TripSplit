@@ -2,9 +2,17 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 let browserClient: SupabaseClient | null = null;
 
+function readSupabaseKey(): string {
+  return (
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+    ''
+  );
+}
+
 export function isSupabaseConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? '';
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
+  const key = readSupabaseKey();
   return (
     url.startsWith('https://') &&
     !url.includes('YOUR-PROJECT-REF') &&
@@ -18,7 +26,7 @@ export function getSupabaseBrowserClient(): SupabaseClient {
   if (browserClient) return browserClient;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? '';
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? '';
+  const key = readSupabaseKey();
 
   if (!url || !key) {
     throw new Error(
