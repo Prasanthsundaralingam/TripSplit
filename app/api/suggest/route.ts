@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { z } from 'zod';
 
 export interface StopGuide {
   stop: string;
@@ -7,6 +8,16 @@ export interface StopGuide {
   localFood: string[];
   travelTip: string;
 }
+
+const StopQuerySchema = z.object({
+  stop: z.string().trim().min(1).max(80),
+});
+
+const GeminiGuideSchema = z.object({
+  placesToVisit: z.array(z.string().trim().min(1).max(160)).min(1).max(5),
+  localFood: z.array(z.string().trim().min(1).max(160)).min(1).max(5),
+  travelTip: z.string().trim().min(1).max(300),
+});
 
 const CURATED_GUIDES: Record<string, Omit<StopGuide, 'stop' | 'source'>> = {
   delhi: {
@@ -51,9 +62,18 @@ const CURATED_GUIDES: Record<string, Omit<StopGuide, 'stop' | 'source'>> = {
   },
 };
 
+const MAX_CACHE_ENTRIES = 150;
 const guideCache = new Map<string, { expiresAt: number; guide: StopGuide }>();
 
-function buildFallbackGuide(stop: string): StopGuide {
+function writeGuideCache(key: string, guide: StopGuide, ttlMs: number) {
+  if (guideCache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = guideCache.keys().next().value;
+    if (oldest !== undefined) guideCache.delete(oldest);
+  }
+  guideCache.set(key, { expiresAt: Date.now() + ttlMs, guide });
+}
+
+export function buildFallbackGuide(stop: string): StopGuide {
   const key = stop.trim().toLowerCase();
   const match =
     CURATED_GUIDES[key] ??
@@ -81,11 +101,14 @@ function buildFallbackGuide(stop: string): StopGuide {
 }
 
 export async function GET(request: NextRequest) {
-  const stop = (request.nextUrl.searchParams.get('stop') ?? '').trim().slice(0, 80);
-  if (!stop) {
-    return Response.json({ error: 'Missing stop parameter' }, { status: 400 });
+  const parsedStop = StopQuerySchema.safeParse({
+    stop: request.nextUrl.searchParams.get('stop') ?? '',
+  });
+  if (!parsedStop.success) {
+    return Response.json({ error: 'Missing or invalid stop parameter' }, { status: 400 });
   }
 
+  const { stop } = parsedStop.data;
   const cacheKey = stop.toLowerCase();
   const cached = guideCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -95,18 +118,22 @@ export async function GET(request: NextRequest) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     const fallback = buildFallbackGuide(stop);
-    guideCache.set(cacheKey, { expiresAt: Date.now() + 3_600_000, guide: fallback });
+    writeGuideCache(cacheKey, fallback, 3_600_000);
     return Response.json({ guide: fallback });
   }
 
   try {
-    const prompt = `Give a concise group-trip travel guide for "${stop}". Respond ONLY as strict JSON with keys: "placesToVisit" (array of 3 short strings), "localFood" (array of 3 short strings), and "travelTip" (1 practical sentence). Never include prices or money calculations.`;
+    const safeStop = stop.replace(/["\\\r\n]/g, ' ').trim();
+    const prompt = `Give a concise group-trip travel guide for "${safeStop}". Respond ONLY as strict JSON with keys: "placesToVisit" (array of 3 short strings), "localFood" (array of 3 short strings), and "travelTip" (1 practical sentence). Never include prices or money calculations.`;
 
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
           generationConfig: {
@@ -119,29 +146,24 @@ export async function GET(request: NextRequest) {
     );
 
     if (!res.ok) {
-      const fallback = buildFallbackGuide(stop);
-      return Response.json({ guide: fallback });
+      return Response.json({ guide: buildFallbackGuide(stop) });
     }
 
     const payload = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
     const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-    const parsed = JSON.parse(rawText) as Partial<StopGuide>;
+    const validated = GeminiGuideSchema.safeParse(JSON.parse(rawText));
 
-    if (
-      Array.isArray(parsed.placesToVisit) &&
-      Array.isArray(parsed.localFood) &&
-      typeof parsed.travelTip === 'string'
-    ) {
+    if (validated.success) {
       const guide: StopGuide = {
         stop,
         source: 'gemini',
-        placesToVisit: parsed.placesToVisit.slice(0, 3).map(String),
-        localFood: parsed.localFood.slice(0, 3).map(String),
-        travelTip: String(parsed.travelTip),
+        placesToVisit: validated.data.placesToVisit.slice(0, 3),
+        localFood: validated.data.localFood.slice(0, 3),
+        travelTip: validated.data.travelTip,
       };
-      guideCache.set(cacheKey, { expiresAt: Date.now() + 86_400_000, guide });
+      writeGuideCache(cacheKey, guide, 86_400_000);
       return Response.json({ guide });
     }
   } catch {
@@ -149,6 +171,6 @@ export async function GET(request: NextRequest) {
   }
 
   const fallback = buildFallbackGuide(stop);
-  guideCache.set(cacheKey, { expiresAt: Date.now() + 3_600_000, guide: fallback });
+  writeGuideCache(cacheKey, fallback, 3_600_000);
   return Response.json({ guide: fallback });
 }

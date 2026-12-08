@@ -166,7 +166,7 @@ Given $k$ members with non-zero net balances summing to $0$, the minimum number 
 
 - **Framework:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4
 - **Backend & Realtime Sync:** Supabase (PostgreSQL, Row-Level Security, `SECURITY DEFINER` RPCs, Supabase Realtime & Presence, Anonymous Auth)
-- **Charts & Maps:** `recharts` (analytics charts), `leaflet` + `react-leaflet` + OpenStreetMap tiles & Nominatim geocoding
+- **Charts & Maps:** `recharts` (analytics charts), `leaflet` + OpenStreetMap tiles & Nominatim geocoding
 - **Utilities & UI Icons:** `lucide-react`, `sonner` (toast notifications), `qrcode` (invite & UPI QR generation), `clsx`, `tailwind-merge`, `zod`
 - **Testing:** `vitest` + `fast-check` (property-based testing)
 
@@ -185,7 +185,6 @@ Given $k$ members with non-zero net balances summing to $0$, the minimum number 
    - Create a free project at [supabase.com](https://supabase.com).
    - Enable **Authentication → Providers → Anonymous Sign-Ins** (and raise the Anonymous sign-in rate limit under **Authentication → Rate Limits** for shared event Wi-Fi).
    - Open **SQL Editor → New Query**, paste the full contents of [`supabase/schema.sql`](./supabase/schema.sql), and click **Run**.
-   - *(Upgrading an existing V1 database? Paste and run [`supabase/patch_v2.sql`](./supabase/patch_v2.sql) once in SQL Editor to add `avatar_url`, custom join timestamps, and server-side trip-date bounds without wiping existing trips.)*
 
 3. **Environment Variables**
    Copy `.env.example` to `.env.local` and fill in your keys:
