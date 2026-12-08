@@ -4,8 +4,31 @@ Built for the **GDG IIT Patna × Hack2Skill PromptWars Hackathon**.
 
 - **Live Deployed App:** https://trip-split-psi-eight.vercel.app
 - **GitHub Repository:** https://github.com/Prasanthsundaralingam/TripSplit
+- **2-Min Demo Video (Google Drive):** https://drive.google.com/file/d/1Hf5X3jiXWag3QfhXZVtiIPctLn3_2wkk/view?usp=drivesdk
 
 **TripSplit** is a real-time, multi-user collaborative group trip planner and deterministic expense settlement web application. Friends can plan multi-stop journeys with per-leg travel modes, join mid-trip or leave early without unfair charges, track shared and up-front fixed expenses in exact integer-paise arithmetic, and settle debts in the provably minimum number of transactions.
+
+> **Evaluator Note — Pre-Filled Demo Trip (Section 8.1 Recommendation):**
+> As recommended in Section 8 (Deliverable #1) of the Problem Statement, the landing page features a **1-Click Pre-Filled Rajasthan Demo Trip** card (*Instant Evaluator Sandbox* — offering both **Guided Mid-Trip Mode** and **Completed Day-6 Report Mode** with a live persona role switcher) right alongside the production **Create / Join a Trip** flow on the left card. Real groups start from **Create a New Trip** or **Join with Invite Code**, while evaluators can test either flow immediately with zero login friction.
+
+---
+
+## Project Overview, Vertical, Approach & Assumptions
+
+- **Chosen Vertical & Target Persona:** **Collaborative Group Travel Planning & Smart FinTech Expense Settlement** (`TripSplit` — built for friend groups, student trips, and Trip Admins managing multi-stop itineraries with dynamic member join/leave windows).
+- **Approach & Core Logic:**
+  1. **Strict Separation of Pure Money Math vs. I/O:** All currency parsing, time-window eligibility (`joined_at <= occurred_at < left_at`), equal/exact/percent/shares allocation (`BigInt` Largest-Remainder Hamilton rounding), running net balance calculation, and exact bitmask-DP debt simplification ($O(2^k \cdot k)$ zero-sum subset partitioning) live in a pure, deterministic TypeScript engine (`lib/settlement.ts`) with zero floats and zero side effects — mirrored by PostgreSQL `SECURITY DEFINER` RPC guards.
+  2. **Context-Aware Dynamic Decision Making:** The app automatically adapts split eligibility by date and exact minute in the trip's IANA timezone, locks up-front fixed bookings against accidental late-joiner dilution, defaults forgotten-expense timestamps to an exited member's active window, estimates multi-mode travel distances/ETAs via Haversine detour factors, and resolves concurrent edits via row-version optimistic locking (`PT409 VERSION_CONFLICT`).
+- **How the Solution Works (End-to-End Flow):**
+  1. **Create & Invite:** Admin creates a trip (origin, destination, dates, currency, optional budget) and shares a 6-char Join Code, link, or QR code (zero email login wall via persistent Supabase Anonymous Auth).
+  2. **Plan Multi-Stop Routes:** Any member can insert intermediate stops mid-journey, reorder stops, pick per-leg travel modes (train, cab, bus, flight, bike, walk, ferry), view live polylines on OpenStreetMap, and open AI/curated stop food & sightseeing guides.
+  3. **Track Fair Expenses:** Members log fixed or day-to-day expenses; late joiners and early leavers are automatically excluded outside their active window unless an Admin explicitly overrides.
+  4. **Analyze & Settle Minimally:** Live running balances update over Supabase Realtime WebSockets (with a day-by-day timeline slider and line-item audit ledger). Closing the trip generates category/day/paid-vs-consumed Recharts visualizations, copyable UPI handles + scannable INR UPI QR codes, WhatsApp summaries, CSV exports, and the provably minimum number of settlement transfers.
+- **Key Assumptions Made:**
+  1. All expenses within a single trip are recorded in that trip's chosen base currency (`INR`, `USD`, `EUR`, `GBP`, `JPY`, `AED`, `SGD`, or `THB`) using exact integer minor units (paise/cents).
+  2. For frictionless collaboration without an email/OTP wall, member sessions persist per browser via Supabase Anonymous Auth; claimed profiles are locked to the joining device to prevent link-based impersonation (with a 1-click Admin **Unlink Device** control in Settings for cross-device migration).
+  3. When an expense specifies an exact time (`HH:MM`), eligibility is evaluated to the minute (`joined_at <= occurred_at < left_at`); when marked **All-day**, any member active during that calendar day in the trip's timezone is eligible.
+  4. When optional external APIs (`GEMINI_API_KEY` or OSM Nominatim) are omitted or rate-limited, the app degrades gracefully to built-in curated destination guides and an offline city coordinate gazetteer so core workflows never break.
 
 ---
 
@@ -14,6 +37,9 @@ Built for the **GDG IIT Patna × Hack2Skill PromptWars Hackathon**.
 ### 4.1 Trip & Group Management
 - **Instant Trip Creation:** Name, origin, destination, start/end dates, base currency (`INR`, `USD`, `EUR`, `GBP`, `JPY`, `AED`, `SGD`, `THB`), optional group budget, and optional profile photo/avatar.
 - **Zero-Friction Collaboration:** Invite friends via a **6-character Join Code**, **shareable `/join/[CODE]` URL**, or **scannable QR code** (with automatic LAN IP override for local Wi-Fi phone scanning) — no email-verification login wall blocking evaluators.
+- **Session Persistence & Cross-Device Identity Protection:**
+  - *Same browser/device:* Closing and reopening the tab or `/join/[CODE]` link automatically restores the user's exact member profile via persistent Supabase Anonymous Auth (`localStorage`) and **Your Recent Trips** (never creating duplicate members).
+  - *Cross-device (e.g., Phone → Laptop):* Once claimed, a member's profile is locked to their device session so another person opening the shared group invite link cannot impersonate them or alter their UPI ID. To move a profile to a new device (e.g., from Phone to Laptop), the **Trip Admin** clicks **Settings → Unlink Device**, allowing the member to tap **`"That's me →"`** on `/join/[CODE]` on their new device with 100% of their expenses, balances, and history preserved.
 - **Late Joiners, Retrospective Join Dates & Early Leavers:** Exact `joined_at` and `left_at` timestamps are recorded in PostgreSQL. Friends joining via an invite link get their current timestamp recorded automatically, or can optionally pick their **actual earlier join date & time** (bounded within `[trip.start_date, trip.end_date]`) if they received the invite link late. Members marked left/inactive from any given date & time are automatically excluded from subsequent expenses.
 - **Up-Front Active Identity & Presence:** The signed-in user's avatar, display name, and role badge (`Admin` / `Member`) are always visible in the top header (tap to edit name, photo, or UPI ID anytime), alongside live green online presence indicators visible to both Admins and Members.
 - **Role-Based Access Control:** Enforced in PostgreSQL (`SECURITY DEFINER` RPCs + Row-Level Security) for **Trip Admin** vs. **Member**, with last-admin demotion protection.
@@ -64,22 +90,52 @@ All 9 Section 5 edge cases are verified by **62 automated tests** (including **6
 
 ---
 
-## 3. Extra / Bonus Features Implemented (Section 6)
+## 3. Extra / Bonus Features Implemented (Section 6 Highlights)
 
-*(All extra features below are live on the deployed site:)*
-1. **1-Click Rajasthan Demo Sandbox (Guided + Completed Modes) & Live Persona Role Switcher:** Evaluators can launch an isolated pre-Day-3 trip with an auto-ticking evaluation checklist, or load the completed Day-6 trip, and switch live between Aman (Admin), Riya, Karan, and Neha.
-2. **Interactive OpenStreetMap / Leaflet Route Visualizer:** Free, API-key-free route map with numbered stop pins and per-mode styled polylines + offline Indian city coordinate gazetteer fallback.
-3. **Deterministic Travel Distance & Duration Estimator:** Haversine great-circle distance × per-mode detour factor & speed (`lib/travel.ts`) suggests realistic travel times for every leg without LLM dependency.
-4. **Live Collaborator Presence, Custom Profile Photos & Editing Indicators:** Upload custom profile photos (client-side 128×128 WebP/JPEG compression) or choose travel icon presets; shows green online indicators for both Admins and Members and live `"Riya is editing..."` banners via Supabase Realtime Presence.
-5. **Balance As-Of Day Timeline Slider & "Why This Amount?" Ledger:** Scrub from Day 1 to Final Day to inspect running balances at any point in the trip, and expand any member to verify every expense line item and exclusion reason.
-6. **Visible Copyable UPI IDs, UPI Deep-Links & Scannable UPI QR Settlement:** Displays every member's UPI handle visibly across Overview, Settings, Balances, and Final Report with 1-click **Copy UPI**, standard `upi://pay` deep-links, scannable QR codes pre-filled with the exact settlement amount in INR, and **Mark Paid** recording.
-7. **1-Click WhatsApp Settlement Summary & Audit-Ready CSV Export:** Copy formatted WhatsApp text or download an RFC-4180 CSV (protected against formula injection) showing every member's exact share column per expense.
-8. **AI / Curated Destination Guide per Stop:** Suggests places to visit, local food, and group travel tips via Gemini (`gemini-2.0-flash`) with seamless curated fallback when `GEMINI_API_KEY` is omitted or rate-limited.
-9. **Percentage (%) & Shares (1x, 2x…) Split Types + Group Budget Progress Tracker + Soft-Delete Undo Toasts.**
+> **All 14 bonus features below are live on https://trip-split-psi-eight.vercel.app and verified end-to-end:**
+
+| # | Extra Feature | What It Adds Beyond Core Requirements | Where to Try It Live |
+|---|---|---|---|
+| **1** | **1-Click Rajasthan Demo Sandbox (Guided + Completed) & Live Persona Switcher** | Seeds an isolated live trip per click with an auto-ticking 5-step evaluator checklist and 1-click role switching (`Aman` Admin, `Riya`, `Karan`, `Neha`) | Home → **Start Guided Demo** & top header role dropdown |
+| **2** | **Real-Time WebSocket Sync, Online Green Bubbles & `"Member is editing…"` Banners** | Live Supabase Realtime + Presence shows online status dots for both Admins & Members and live `"Nila is editing the route"` collaboration banners | Open same trip in 2 tabs / laptop + phone |
+| **3** | **Custom Profile Picture Upload & Travel Icon Presets** | Client-side 128×128 WebP/JPEG square-crop compressor (zero external storage setup) + 6 travel avatar presets | Top-bar user chip, `/join/[code]`, or **Settings** |
+| **4** | **Minute-Accurate Time-of-Day (`occurred_at`) Rules & Retrospective Actual Join Date** | Enforces `joined_at <= occurred_at < left_at` to the exact minute (e.g. 6:00 AM exit vs. 9:00 AM expense) with an **All-day** toggle, smart active-window defaults for exited members logging missed expenses, and an optional *"Joined earlier?"* date/time picker on invite links | **Expenses → Add Expense** & `/join/[code]` |
+| **5** | **Interactive OpenStreetMap / Leaflet Multi-Mode Route Map + Offline Gazetteer** | Numbered stop pins, travel-mode-styled polylines, auto-fitting bounds, and offline Indian city coordinate fallback | **Route** tab |
+| **6** | **Deterministic Travel Distance & Duration Estimator (`lib/travel.ts`)** | Haversine great-circle distance × per-mode detour factor & speed estimates km and travel time for every leg without LLM dependency | **Route** leg connectors |
+| **7** | **AI / Curated Destination Sightseeing & Local Food Guide (`/api/suggest`)** | Per-stop places to visit, must-try local food, and group tips via Google Gemini (`gemini-2.0-flash`) with instant curated fallback | **Route → ✨ Guide** on any stop |
+| **8** | **Visible Copyable UPI Handles, `upi://pay` Deep-Links & Scannable UPI Payment QR** | Shows payee UPI IDs across Overview, Settings, Balances & Report with 1-click **Copy UPI**, exact-paisa scannable UPI QR codes, mobile UPI app launch, and **Mark Paid** settlement tracking | **Balances → UPI / QR** & **Mark Paid** |
+| **9** | **Balance Timeline Day-Slider & `"Why This Amount?"` Per-Expense Audit Ledger** | Scrub to any day of the trip to inspect historical running balances, and expand any member to audit `paid − share = net` and exclusion reasons line by line | **Balances** tab |
+| **10** | **Exact Optimal Debt Simplification (Bitmask DP)** | Exact $O(2^k \cdot k)$ zero-sum-subset dynamic program ($k \le 16$, greedy fallback for $k > 16$) guarantees the theoretical minimum transfer count and cancels circular debts ($A \to B \to C \to A$) | **Balances** & **Report** |
+| **11** | **1-Click WhatsApp Settlement Summary & Formula-Safe Audit CSV Export** | Formatted WhatsApp share text + downloadable RFC-4180 CSV (protected against formula injection) with per-member share columns | **Report → Copy WhatsApp / Export CSV** |
+| **12** | **Percentage (`%`) & Shares (`1x, 2x…`) Splits + 8 Currencies** | Extends Equal & Exact splits with basis-point Percentage and weighted Shares across `INR`, `USD`, `EUR`, `GBP`, `JPY`, `AED`, `SGD`, `THB` using `BigInt` Largest-Remainder rounding | **Expenses → Add Expense** |
+| **13** | **Concurrent-Edit Optimistic Locking & Side-by-Side Conflict Resolution Modal** | PostgreSQL row `version` triggers (`PT409 VERSION_CONFLICT`) open a comparison dialog (*Keep Theirs* vs. *Overwrite Mine*) instead of silently losing simultaneous edits | Simultaneous edit in 2 tabs |
+| **14** | **Group Budget Progress Bar, Trip-Date Guardrails, QR Invite Links & Undo Toasts** | Visual budget burn bar on Overview, strict UI + SQL `[start_date, end_date]` stop/expense validation, scannable Invite QR codes, and 1-click **Undo** on deleted stops/expenses | **Overview**, **Invite**, **Route**, **Expenses** |
 
 ---
 
-## 4. How the Late-Joiner & Settlement Math Works
+## 4. Live Application Screenshots
+
+### Overview — Live Online Presence, Custom Profile Photos, Editing Banner & Collaboration Feed
+![TripSplit Overview with Live Presence and Activity Feed](./Screenshots/1.%20Homepage%20with%20active%20status%20of%20members.png)
+
+### Late-Joiner Line-by-Line Audit Proof ("Why This Amount?") & Debt Simplification (11 → 5 Payments)
+![Late Joiner Excluded Proof and Debt Simplification](./Screenshots/6.%20Late%20Joiner.png)
+
+### Early-Leaver Fairness, Multi-Mode 5-Stop Route, Budget Progress & Copyable UPI Handle
+![Early Leaver Fairness, Budget Tracker and Visible Copyable UPI ID](./Screenshots/7.%20Early%20leaver.png)
+
+### Multi-Stop Route Planner — Interactive OpenStreetMap, Mid-Route Stop Insertion & Per-Leg Modes
+![Multi-Stop Route Planner and OpenStreetMap](./Screenshots/3.%20Multi%20route.png)
+
+### Deterministic Shared Expense Modal — Time-of-Day Eligibility & 4 Split Modes
+![Add Shared Expense Modal with Time-of-Day and Integer-Paisa Guarantee](./Screenshots/2.%20Add%20expense.png)
+
+### End-of-Trip Analysis & Minimized Debt Settlement Report
+![End-of-Trip Analysis Charts and Minimized Settlement](./Screenshots/4.%20Dashboard.png)
+
+---
+
+## 5. How the Late-Joiner & Settlement Math Works
 
 ### Late-Joiner & Early-Leaver Eligibility
 - Every member has `joined_at` (`timestamptz`) and optional `left_at` (`timestamptz`).
@@ -106,7 +162,7 @@ Given $k$ members with non-zero net balances summing to $0$, the minimum number 
 
 ---
 
-## 5. Tech Stack & Declared Open-Source Libraries (Section 10)
+## 6. Tech Stack & Declared Open-Source Libraries (Section 10)
 
 - **Framework:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4
 - **Backend & Realtime Sync:** Supabase (PostgreSQL, Row-Level Security, `SECURITY DEFINER` RPCs, Supabase Realtime & Presence, Anonymous Auth)
@@ -116,7 +172,7 @@ Given $k$ members with non-zero net balances summing to $0$, the minimum number 
 
 ---
 
-## 6. Local Setup Instructions
+## 7. Local Setup Instructions
 
 1. **Clone & Install Dependencies**
    ```bash

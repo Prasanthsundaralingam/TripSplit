@@ -60,6 +60,7 @@ export default function JoinTripPage({
       router.push(`/t/${res.trip_id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not claim member profile.');
+    } finally {
       setJoining(false);
     }
   };
@@ -116,6 +117,7 @@ export default function JoinTripPage({
       router.push(`/t/${res.trip_id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not join trip.');
+    } finally {
       setJoining(false);
     }
   };

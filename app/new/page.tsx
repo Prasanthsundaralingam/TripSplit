@@ -129,6 +129,7 @@ export default function NewTripPage() {
       router.push(`/t/${res.trip_id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not create trip');
+    } finally {
       setSubmitting(false);
     }
   };

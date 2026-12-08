@@ -6,9 +6,15 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   BarChart3,
+  Camera,
   Clock,
   Compass,
+  Download,
+  MapPin,
   Plus,
+  QrCode,
+  ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Users,
   Wallet,
@@ -70,6 +76,7 @@ export default function HomePage() {
       router.push(mode === 'completed' ? `/t/${res.trip_id}/report` : `/t/${res.trip_id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to seed demo trip.');
+    } finally {
       setSeedingMode(null);
     }
   };
@@ -286,6 +293,103 @@ export default function HomePage() {
               with WhatsApp &amp; CSV exports.
             </p>
           </Card>
+        </section>
+
+        {/* Highlighted Extra / Bonus Features Showcase */}
+        <section className="mt-10 rounded-3xl border border-indigo-500/25 bg-gradient-to-br from-indigo-500/[0.05] via-surface to-teal-500/[0.05] p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <Badge tone="indigo">
+                <Sparkles className="h-3 w-3" /> Beyond Core Requirements — Extra Features Live
+              </Badge>
+              <h2 className="mt-2 text-lg font-bold text-foreground">
+                Built for Real-World Group Travel
+              </h2>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              62 automated unit &amp; property tests · Live Supabase Realtime
+            </span>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="flex items-start gap-2.5 rounded-2xl border border-border/80 bg-surface/90 p-3.5">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+              <div className="text-xs">
+                <div className="font-semibold text-foreground">
+                  OpenStreetMap Route + Travel ETA &amp; Stop Guides
+                </div>
+                <p className="mt-0.5 text-muted-foreground">
+                  Live multi-mode map polylines, Haversine km/duration estimates, and AI/curated
+                  places &amp; local food guides per stop.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-2xl border border-border/80 bg-surface/90 p-3.5">
+              <Camera className="mt-0.5 h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400" />
+              <div className="text-xs">
+                <div className="font-semibold text-foreground">
+                  Live Presence, Custom Profile Photos &amp; Activity Feed
+                </div>
+                <p className="mt-0.5 text-muted-foreground">
+                  Green online dots for all roles, &ldquo;Nila is editing…&rdquo; live banners,
+                  compressed photo uploads, and human-readable activity logs.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-2xl border border-border/80 bg-surface/90 p-3.5">
+              <QrCode className="mt-0.5 h-4 w-4 shrink-0 text-orange-600 dark:text-orange-400" />
+              <div className="text-xs">
+                <div className="font-semibold text-foreground">
+                  Visible Copyable UPI IDs, UPI QR &amp; Deep-Links
+                </div>
+                <p className="mt-0.5 text-muted-foreground">
+                  1-click Copy UPI handle, scannable INR payment QR codes pre-filled to the exact
+                  paisa, mobile UPI app links, and Mark Paid tracking.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-2xl border border-border/80 bg-surface/90 p-3.5">
+              <SlidersHorizontal className="mt-0.5 h-4 w-4 shrink-0 text-pink-600 dark:text-pink-400" />
+              <div className="text-xs">
+                <div className="font-semibold text-foreground">
+                  Balance Day-Slider &amp; &ldquo;Why This Amount?&rdquo; Audit
+                </div>
+                <p className="mt-0.5 text-muted-foreground">
+                  Scrub to any day of the trip, audit every member&apos;s expense ledger line by
+                  line, plus minute-accurate join/exit time rules.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-2xl border border-border/80 bg-surface/90 p-3.5">
+              <Download className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div className="text-xs">
+                <div className="font-semibold text-foreground">
+                  1-Click WhatsApp Summary, CSV Export &amp; Budget Bar
+                </div>
+                <p className="mt-0.5 text-muted-foreground">
+                  Share settlement plans directly to WhatsApp, download formula-safe audit CSVs, and
+                  track group budget burn across 8 currencies.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-2xl border border-border/80 bg-surface/90 p-3.5">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" />
+              <div className="text-xs">
+                <div className="font-semibold text-foreground">
+                  Concurrent-Edit Conflict Resolver &amp; Undo Toasts
+                </div>
+                <p className="mt-0.5 text-muted-foreground">
+                  Optimistic row-version locking prevents silent overwrites when two friends edit
+                  simultaneously, plus Percent/Shares splits &amp; 1-click Undo.
+                </p>
+              </div>
+            </div>
+          </div>
         </section>
       </main>
     </div>
